@@ -39,12 +39,23 @@ import {getFirestore,collection,doc,setDoc,deleteDoc,onSnapshot} from "https://w
 const cfg={apiKey:"AIzaSyCDBIYVNVkmyY3bIIKmttI9akfxpNRUF8U",authDomain:"phoenix-talons-tools.firebaseapp.com",projectId:"phoenix-talons-tools",storageBucket:"phoenix-talons-tools.firebasestorage.app",messagingSenderId:"959564431396",appId:"1:959564431396:web:5cdaaf4e19496e2fd698b1"};
 const ADMIN="phoenixtalons.leadership@gmail.com",app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app),provider=new GoogleAuthProvider();
 let admin=false,data={players:[],events:[],recruitment:[],actions:[]};const $=id=>document.getElementById(id);
+let privateUnsubs=[];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 window.signIn=async()=>{try{await signInWithPopup(auth,provider)}catch(e){$("connection").textContent="Sign-in failed: "+e.message}};
 window.signOutUser=()=>signOut(auth);
-onAuthStateChanged(auth,u=>{admin=!!u&&(u.email||"").toLowerCase()===ADMIN;$("login").style.display=u?"none":"inline-block";$("logout").style.display=u?"inline-block":"none";$("adminPanel").classList.toggle("show",admin);$("connection").textContent=admin?"Leadership editor signed in":u?"Signed in with view-only access":"Team view · leadership sign-in required to edit"});
-function listen(k){onSnapshot(collection(db,"growth_"+k),s=>{data[k]=s.docs.map(d=>({id:d.id,...d.data()}));render()},e=>$("connection").textContent="Firestore access issue: "+e.message)}
-["players","events","recruitment","actions"].forEach(listen);
+function listen(k){return onSnapshot(collection(db,"growth_"+k),s=>{data[k]=s.docs.map(d=>({id:d.id,...d.data()}));render()},e=>$("connection").textContent="Firestore access issue: "+e.message)}
+onAuthStateChanged(auth,u=>{
+admin=!!u&&(u.email||"").toLowerCase()===ADMIN;
+$("login").style.display=admin?"none":"inline-block";
+$("logout").style.display=admin?"inline-block":"none";
+$("adminPanel").classList.toggle("show",admin);
+$("connection").textContent=admin?"Leadership editor signed in":"Team view · leadership sign-in required to edit";
+privateUnsubs.forEach(stop=>stop());
+privateUnsubs=[];
+if(admin){privateUnsubs=[listen("recruitment"),listen("actions")]}
+else{data.recruitment=[];data.actions=[];render()}
+});
+["players","events"].forEach(listen);
 const pct=(a,b)=>b?Math.round(a/b*100):0;
 function render(){const active=data.players.filter(x=>x.status==="Active").length,atlas=data.players.filter(x=>(+x.points||0)>=150000).length,last=[...data.events].sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||""))[0];
 $("members").textContent=data.players.length;$("activeRate").textContent=data.players.length?pct(active,data.players.length)+"% active":"Add player records";$("atlas").textContent=atlas;$("atlasRate").textContent=data.players.length?pct(atlas,data.players.length)+"% meet 150k":"No Atlas data yet";$("pvp").textContent=last?(last.achievements??0)+"/8":"—";$("pvpPart").textContent=last?pct(+last.participants||0,+last.eligible||0)+"% participation":"No event results";$("actions").textContent=data.actions.filter(x=>x.status!=="Done").length;$("candidates").textContent=data.recruitment.length;$("accepted").textContent=data.recruitment.filter(x=>x.stage==="Accepted").length;
